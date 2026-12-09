@@ -1,20 +1,31 @@
 $(document).ready(function () {
-	// help 모달창 여닫는 이벤트
+	// help 모달창 여닫는 이벤트 (챗봇 버튼 토글 지원)
 	$(document).on("click", "#helpBtn", function () {
-		$("#helpModal").css("display", "flex");
+		let $modal = $("#helpModal");
+		if ($modal.is(":visible")) {
+			$modal.css("display", "none");
+		} else {
+			$modal.css("display", "flex");
+		}
 	});
 	$(document).on("click", "#helpModal .cancelBtn", function () {
 		$("#helpModal").css("display", "none");
 	});
 
+	let isSending = false;
+
+	function setSendingState(sending) {
+		isSending = sending;
+		$("#helpFooter .sendBtn").prop("disabled", sending);
+	}
+
 	// 사용자 텍스트 박스 제출 이벤트
 	function handleSendInput() {
-		let $helpScreen = $("#helpScreen");
-		if ($helpScreen.children().last().hasClass("userSection")) return;
+		if (isSending) return;
 		let inputText = $("#helpFooter .tb").val().trim();
 		if (inputText !== "") {
-			sendMessage(inputText);
 			makeUserSection(inputText);
+			sendMessage(inputText);
 		}
 	}
 
@@ -67,6 +78,8 @@ $(document).ready(function () {
 		
 		const Maxmessages = 10;
 		const recentMessages = [messages[0], ...messages.slice(-Maxmessages)];
+		setSendingState(true);
+		makeLoadingSection();
 		try {
 			const response = await fetch("/aquamate/api/chatbot/ask", {
 				method: "POST",
@@ -74,7 +87,6 @@ $(document).ready(function () {
 					"Content-Type": "application/json"
 				},
 				body: JSON.stringify({
-					model: "gpt-4o-mini",
 					messages: recentMessages
 				})
 			});
@@ -83,13 +95,38 @@ $(document).ready(function () {
 			}
 			const data = await response.json();
 			const botReply = data.choices[0].message.content;
+			removeLoadingSection();
 			makeBotSection(botReply);
 			messages.push({ role: "assistant", content: botReply });
 			sessionStorage.setItem("chatMessages", JSON.stringify(messages));
 		} catch (err) {
 			console.error(err);
+			removeLoadingSection();
 			makeBotSection("오류 발생 : " + err.message);
+		} finally {
+			removeLoadingSection();
+			setSendingState(false);
 		}
+	}
+
+	// 응답 대기 로딩 말풍선 표시/제거
+	function makeLoadingSection() {
+		removeLoadingSection();
+		let botSection = $("<div>", { class: "botSection loading", id: "botLoadingSection" });
+		let botIcon = $("<div>", { class: "botIcon" });
+		let botText = $("<div>", { class: "botText loadingBubble" });
+		let dots = $("<span>", { class: "typing-dots" }).append(
+			$("<span>"), $("<span>"), $("<span>")
+		);
+		botText.append(dots);
+		botSection.append(botIcon, botText);
+		let $helpScreen = $("#helpScreen");
+		$helpScreen.append(botSection);
+		$helpScreen.scrollTop($helpScreen[0].scrollHeight);
+	}
+
+	function removeLoadingSection() {
+		$("#botLoadingSection").remove();
 	}
 
 
